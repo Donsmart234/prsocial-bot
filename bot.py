@@ -57,9 +57,39 @@ def main_kb(c: Core) -> InlineKeyboardMarkup:
          InlineKeyboardButton("Stop worker" if on else "Start worker", callback_data="w:off" if on else "w:on")],
         [InlineKeyboardButton("Refresh", callback_data="dash")],
         [InlineKeyboardButton("Accounts", callback_data="acc"), InlineKeyboardButton("Add account", callback_data="add")],
+        [InlineKeyboardButton("Telegram accounts", callback_data="tg")],
         [InlineKeyboardButton("Services", callback_data="svc"), InlineKeyboardButton("Settings", callback_data="set")],
     ]
     return InlineKeyboardMarkup(rows)
+
+
+TG_TOOLS_URL = "https://pr.social/tools"
+TG_TEXT = (
+    "<b>Telegram accounts</b>\n\n"
+    "Telegram earning runs on PR.SOCIAL's own Telegram Web Worker, on their servers, around the clock.\n\n"
+    "<b>Add a number (once per account):</b>\n"
+    "1. Tap <b>Open Telegram Worker</b> (sign in to PR.SOCIAL the first time).\n"
+    "2. Open the <b>Telegram Web Worker</b> tab, tap <b>Add accounts</b> → <b>By the phone number</b>.\n"
+    "3. Enter the number with country code (+234…), tick the terms, tap <b>Get the code</b>.\n"
+    "4. Enter the code Telegram sends you. PR.SOCIAL checks it in a few minutes, then it works by itself.\n"
+    "5. Repeat for each of your numbers.\n\n"
+    "<b>Progress:</b> the same page shows each account's status, tasks done and earnings. Tap the button any time to watch it.\n\n"
+    "Notes: you keep 50% (rises with volume). The account will join channels, react, view posts and start bots, "
+    "so use your own numbers only, ideally a spare one. PR.SOCIAL doesn't change your password or sign out your devices."
+)
+
+
+def tg_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Open Telegram Worker", url=TG_TOOLS_URL)],
+        [InlineKeyboardButton("Back", callback_data="dash")]])
+
+
+async def telegram_cmd(update: Update, ctx):
+    if not await guard(update, ctx):
+        return
+    await update.effective_message.reply_text(TG_TEXT, parse_mode=ParseMode.HTML, reply_markup=tg_kb(),
+                                              disable_web_page_preview=True)
 
 
 async def dash_text(c: Core, refresh=False) -> str:
@@ -470,6 +500,9 @@ async def on_cb(update: Update, ctx):
                                       disable_web_page_preview=True)
         except TelegramError:
             pass
+    elif data == "tg":
+        await q.message.reply_text(TG_TEXT, parse_mode=ParseMode.HTML, reply_markup=tg_kb(),
+                                   disable_web_page_preview=True)
     elif data == "acc":
         await accounts_cmd(update, ctx)
     elif data == "add":
@@ -523,6 +556,7 @@ async def post_init(app: Application):
         await app.bot.set_my_commands([BotCommand(c, d) for c, d in (
             ("status", "Worker status: awake, sleeping, paused"), ("dash", "Dashboard"),
             ("add", "Add Instagram account"), ("accounts", "Accounts"),
+            ("telegram", "Add / watch Telegram accounts"),
             ("worker", "Start/stop: /worker on|off"), ("settings", "Pacing"), ("setkey", "Use another API key"),
             ("app", "Open the app"), ("help", "Help"), ("cancel", "Stop the current step"))])
         await app.bot.set_my_short_description("Private PR.SOCIAL earnings dashboard and worker.")
@@ -540,6 +574,7 @@ def register(app: Application):
     app.add_handler(CommandHandler("worker", worker_cmd))
     app.add_handler(CommandHandler("accounts", accounts_cmd))
     app.add_handler(CommandHandler("add", add_cmd))
+    app.add_handler(CommandHandler(["telegram", "tg"], telegram_cmd))
     app.add_handler(CommandHandler("remove", remove_cmd))
     app.add_handler(CommandHandler("cancel", cancel_cmd))
     app.add_handler(CommandHandler("setkey", setkey_cmd))

@@ -298,6 +298,7 @@ function renderHome() {
   </div>
   <div class="sec"><h3>Running now</h3></div><div class="card">${run}</div>
   <div class="sec"><h3>Accounts</h3><button class="link" onclick="go('acc')">Manage</button></div><div class="card">${accs}</div>
+  <div class="sec"><h3>Telegram</h3></div><div class="card"><div class="muted small">Telegram accounts run on PR.SOCIAL's Telegram Web Worker. Add each of your numbers there once (number, then the code Telegram sends), then watch their tasks and earnings on the same page.</div><div style="margin-top:12px"><button class="btn primary sm" onclick="openTg()">Open Telegram Worker</button></div></div>
   ${D.events.length ? `<div class="sec"><h3>Activity</h3></div><div class="card">${D.events.slice(0,6).map(ev => `<div class="item"><div class="ic">${ev.level==='ok'?'<svg viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.5"><path d="M5 12l5 5 9-10"/></svg>':ev.level==='error'||ev.level==='warn'?'<svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2.5"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="#8B93AD" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>'}</div><div class="grow small">${esc(ev.text)}<div class="muted">${ago(ev.ts)}</div></div></div>`).join('')}</div>` : ''}
   <div class="foot">Earned = counted by PR.SOCIAL. Instagram likes and follows are checked before they pay.</div>`;
 }
@@ -451,6 +452,7 @@ async function saveKey(btn) {
 }
 async function resetKey(btn) { await busy(btn, async () => { await api('apikey/reset'); toast('Using the default key'); await load(); renderSettings(); }); }
 
+function openTg() { haptic(); const u = 'https://pr.social/tools'; try { Telegram.WebApp.openLink(u); } catch (e) { window.open(u, '_blank'); } }
 /* ---------- add account sheet ---------- */
 function openSheet(html) { $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#scrim').classList.add('show'); $('#sheet').classList.add('show'); }
 function closeSheet() { $('#scrim').classList.remove('show'); $('#sheet').classList.remove('show'); addFor = null; }
