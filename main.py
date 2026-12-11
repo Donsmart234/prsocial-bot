@@ -68,8 +68,14 @@ async def run():
     async def health(_r):
         return web.Response(text="ok")
 
+    pr_cache = {"at": 0.0, "res": None}
+
     async def whoami(_r):
-        return web.json_response({
+        import time as _t
+        if _t.monotonic() - pr_cache["at"] > 600:
+            t = await core.test_key()
+            pr_cache.update(at=_t.monotonic(), res={"ok": t["ok"], "open": t.get("open"), "error": t.get("error")})
+        return web.json_response({"prsocial": pr_cache["res"],
             "username": app.bot.username if app.bot._bot_user else None, "owner": bool(core.owner),
             "store": store.backend.split(":")[0], "worker_on": bool(core.state.get("worker_on")),
             "accounts": len(core.state["accounts"]), "photo": core.state.get("photo_result"),
