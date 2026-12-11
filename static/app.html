@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>PR.SOCIAL Worker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#0A0E19;--bg2:#0F1424;--card:#131A2C;--card2:#18213A;--line:rgba(255,255,255,.07);
+  --text:#EEF1FA;--muted:#8B93AD;--dim:#5C6480;
+  --a1:#7C5CFF;--a2:#22D3EE;--grad:linear-gradient(135deg,#7C5CFF 0%,#22D3EE 100%);
+  --ok:#34D399;--warn:#FBBF24;--bad:#F87171;--r:18px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,h3,.num,.brand{font-family:"Plus Jakarta Sans",Inter,sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input{font:inherit;color:var(--text)}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 0}
+/* header */
+.top{display:flex;align-items:center;gap:12px;padding:6px 2px 16px}
+.top img{width:40px;height:40px;border-radius:12px;box-shadow:0 6px 24px rgba(124,92,255,.35)}
+.brand{font-weight:800;font-size:17px;letter-spacing:-.2px;white-space:nowrap}
+.top>div:nth-child(2){min-width:0}
+.sub{color:var(--muted);font-size:12.5px}
+.pill{margin-left:auto;white-space:nowrap;flex:none;display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12.5px;font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.dot.on{background:var(--ok);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+/* cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.hero{position:relative;overflow:hidden;background:radial-gradient(120% 140% at 0% 0%,rgba(124,92,255,.35),transparent 55%),radial-gradient(120% 140% at 100% 100%,rgba(34,211,238,.22),transparent 55%),var(--card)}
+.label{color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
+.big{font-size:38px;font-weight:800;letter-spacing:-1px;margin:4px 0 2px}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.mini{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px}
+.mini .num{font-size:19px;font-weight:700}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.sec{display:flex;align-items:center;justify-content:space-between;margin:20px 2px 10px}
+.sec h3{margin:0;font-size:15.5px;font-weight:700}
+.link{color:var(--a2);font-weight:600;font-size:13px}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 18px;border-radius:14px;font-weight:600;transition:transform .15s var(--ease),opacity .2s,background .2s;width:100%}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--grad);color:#fff;box-shadow:0 8px 24px rgba(124,92,255,.3)}
+.btn.ghost{background:var(--card2);border:1px solid var(--line)}
+.btn.danger{background:rgba(248,113,113,.12);color:var(--bad);border:1px solid rgba(248,113,113,.25)}
+.btn.sm{height:36px;border-radius:11px;font-size:13px;padding:0 12px;width:auto}
+.btn[disabled]{opacity:.55;pointer-events:none}
+.spin{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;animation:sp .7s linear infinite;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* worker toggle */
+.wk{display:flex;align-items:center;gap:14px}
+.wk .t{flex:1}
+.switch{position:relative;width:58px;height:34px;border-radius:999px;background:var(--card2);border:1px solid var(--line);transition:background .3s var(--ease)}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .3s var(--ease);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.switch.on{background:var(--grad)}.switch.on::after{transform:translateX(24px)}
+.switch.busy::after{background:conic-gradient(var(--a1),var(--a2),var(--a1));animation:sp .8s linear infinite}
+/* lists */
+.acc{display:flex;gap:12px;align-items:center}
+.av{width:48px;height:48px;border-radius:50%;flex:none;background:var(--grad);padding:2px}
+.av img,.av span{width:100%;height:100%;border-radius:50%;display:block;object-fit:cover;background:var(--bg2)}
+.av span{display:flex;align-items:center;justify-content:center;font-weight:700;font-family:"Plus Jakarta Sans"}
+.acc .n{font-weight:700}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tag{font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);color:var(--muted)}
+.tag.ok{color:var(--ok);border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.08)}
+.tag.warn{color:var(--warn);border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.08)}
+.tag.bad{color:var(--bad);border-color:rgba(248,113,113,.3);background:rgba(248,113,113,.08)}
+.bar{height:6px;border-radius:99px;background:var(--bg2);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--grad);border-radius:99px;transition:width .6s var(--ease)}
+.kv{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:10px}
+.err{margin-top:10px;font-size:12.5px;color:var(--warn);background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.2);padding:8px 10px;border-radius:10px}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.ic{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:var(--bg2);flex:none}
+.ic svg{width:18px;height:18px}
+.grow{flex:1;min-width:0}.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amt{font-weight:700;font-family:"Plus Jakarta Sans"}
+.empty{text-align:center;padding:26px 10px;color:var(--muted)}
+.empty b{display:block;color:var(--text);font-family:"Plus Jakarta Sans";font-size:16px;margin-bottom:4px}
+/* skeleton */
+.sk{position:relative;overflow:hidden;background:var(--card2);border-radius:10px}
+.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);animation:sh 1.3s infinite}
+@keyframes sh{to{transform:translateX(100%)}}
+/* views */
+.view{display:none;animation:in .35s var(--ease)}
+.view.active{display:block}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* tabbar */
+.tabs{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(10,14,25,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);display:flex;justify-content:space-around;z-index:20}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--dim);padding:6px 10px;border-radius:12px;transition:color .2s}
+.tab svg{width:22px;height:22px;transition:transform .25s var(--ease)}
+.tab.active{color:var(--text)}.tab.active svg{transform:translateY(-1px);stroke:url(#g)}
+/* sheet */
+.scrim{position:fixed;inset:0;background:rgba(3,5,12,.6);opacity:0;pointer-events:none;transition:opacity .3s;z-index:30}
+.scrim.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;background:var(--bg2);border-top-left-radius:24px;border-top-right-radius:24px;border:1px solid var(--line);padding:10px 18px calc(22px + env(safe-area-inset-bottom));transform:translateY(110%);visibility:hidden;transition:transform .38s var(--ease),visibility 0s linear .38s;z-index:31;max-height:92vh;overflow:auto}
+.sheet.show{transform:none;visibility:visible;transition:transform .38s var(--ease),visibility 0s}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--card2);margin:4px auto 14px}
+.sheet h2{margin:0 0 4px;font-size:20px}
+.field{margin-top:14px}
+.field label{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.input{width:100%;height:50px;border-radius:14px;background:var(--card);border:1px solid var(--line);padding:0 14px;outline:none;transition:border-color .2s,box-shadow .2s}
+.input:focus{border-color:rgba(124,92,255,.7);box-shadow:0 0 0 4px rgba(124,92,255,.15)}
+.code{letter-spacing:10px;text-align:center;font-size:22px;font-weight:700;font-family:"Plus Jakarta Sans"}
+.steps{margin:16px 0 6px}
+.step{display:flex;align-items:center;gap:12px;padding:9px 0;color:var(--dim);transition:color .3s}
+.step .b{width:26px;height:26px;border-radius:50%;border:2px solid var(--card2);display:flex;align-items:center;justify-content:center;flex:none}
+.step.cur{color:var(--text)}.step.cur .b{border-color:transparent;border-top-color:var(--a2);border-right-color:var(--a1);animation:sp .8s linear infinite}
+.step.done{color:var(--muted)}.step.done .b{background:var(--grad);border:0}
+.step.done .b::after{content:"";width:8px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translateY(-1px)}
+.step.fail .b{background:rgba(248,113,113,.2);border-color:var(--bad)}
+.toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-220%);visibility:hidden;background:var(--card2);border:1px solid var(--line);padding:11px 16px;border-radius:14px;font-size:13.5px;font-weight:600;z-index:50;transition:transform .35s var(--ease);max-width:90vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{transform:translate(-50%,0);visibility:visible}
+.splash{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:60;transition:opacity .45s var(--ease)}
+.splash img{width:84px;height:84px;border-radius:24px;animation:float 1.6s ease-in-out infinite;box-shadow:0 12px 40px rgba(124,92,255,.45)}
+@keyframes float{50%{transform:translateY(-6px)}}
+.loader{width:120px;height:4px;border-radius:9px;background:var(--card2);overflow:hidden}
+.loader i{display:block;width:40%;height:100%;background:var(--grad);border-radius:9px;animation:ld 1.1s var(--ease) infinite}
+@keyframes ld{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.splash.hide{opacity:0;pointer-events:none}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;height:34px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);transition:background .2s,color .2s}
+.seg button.on{background:var(--card2);color:var(--text)}
+.set{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set .grow b{font-weight:600;display:block;font-size:14px}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:32px;height:32px;border-radius:10px;background:var(--card2);font-weight:700}
+.stepper span{min-width:46px;text-align:center;font-weight:700;font-family:"Plus Jakarta Sans"}
+.keybox{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-family:ui-monospace,Menlo,monospace;font-size:13.5px}
+.foot{color:var(--dim);font-size:11.5px;text-align:center;margin:18px 0 8px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C5CFF"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs></svg>
+
+<div class="splash" id="splash"><img src="/static/logo.jpg" alt=""><div class="loader"><i></i></div><div class="muted small">Loading your dashboard…</div></div>
+<div class="toast" id="toast"></div>
+
+<div class="wrap">
+  <div class="top">
+    <img src="/static/logo.jpg" alt="">
+    <div><div class="brand">PR.SOCIAL</div><div class="sub" id="updated">Private dashboard</div></div>
+    <div class="pill"><span class="dot" id="wdot"></span><span id="wtxt">…</span></div>
+  </div>
+
+  <!-- HOME -->
+  <section class="view active" id="v-home">
+    <div id="home"></div>
+  </section>
+  <!-- ACCOUNTS -->
+  <section class="view" id="v-acc">
+    <div class="sec" style="margin-top:4px"><h3>Instagram accounts</h3><button class="btn sm primary" onclick="openAdd()">+ Add</button></div>
+    <div id="accs"></div>
+  </section>
+  <!-- SERVICES -->
+  <section class="view" id="v-svc">
+    <div class="sec" style="margin-top:4px"><h3>Open services</h3><button class="link" onclick="loadServices(this)">Refresh</button></div>
+    <div id="svcs"></div>
+    <div class="sec"><h3>Recent tasks</h3></div>
+    <div class="card" id="recent"></div>
+  </section>
+  <!-- SETTINGS -->
+  <section class="view" id="v-set">
+    <div id="sets"></div>
+  </section>
+</div>
+
+<nav class="tabs">
+  <button class="tab active" data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Home</button>
+  <button class="tab" data-v="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M1.5 21c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/><path d="M17 4.5a4 4 0 010 7M20 21c-.3-2.2-1.2-3.8-2.6-4.8"/></svg>Accounts</button>
+  <button class="tab" data-v="svc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Tasks</button>
+  <button class="tab" data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</button>
+</nav>
+
+<div class="scrim" id="scrim" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet"></div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('#0A0E19'); tg.setBackgroundColor('#0A0E19'); } catch (e) {} }
+const INIT = tg ? tg.initData : '';
+let D = null, addFor = null, pollT = null, firstLoad = true;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = x => { x = +x || 0; return x < 1 ? '$' + x.toFixed(4) : '$' + x.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); };
+const haptic = t => { try { tg && tg.HapticFeedback.impactOccurred(t || 'light'); } catch (e) {} };
+function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms || 2600); }
+async function api(path, body) {
+  const r = await fetch('/api/' + path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign({initData: INIT}, body || {}))});
+  let j = {}; try { j = await r.json(); } catch (e) { j = {ok:false, error:'Bad response'}; }
+  if (r.status === 403) throw new Error(j.error || 'Private bot');
+  return j;
+}
+async function busy(btn, fn) {
+  if (!btn) return fn();
+  const html = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+  try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = html; }
+}
+function ago(iso) { if (!iso) return ''; const s = (Date.now() - new Date(iso)) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s/60) + 'm ago'; if (s < 86400) return Math.floor(s/3600) + 'h ago'; return Math.floor(s/86400) + 'd ago'; }
+function until(iso) { if (!iso) return ''; const s = (new Date(iso) - Date.now()) / 1000; if (s <= 0) return 'now'; if (s < 3600) return 'in ' + Math.ceil(s/60) + 'm'; return 'in ' + Math.round(s/3600) + 'h'; }
+
+/* ---------- skeletons ---------- */
+const skHome = `<div class="card hero"><div class="sk" style="width:90px;height:12px"></div><div class="sk" style="width:180px;height:38px;margin:10px 0"></div><div class="row"><div class="sk" style="height:58px"></div><div class="sk" style="height:58px"></div></div></div>
+<div class="card"><div class="sk" style="height:46px"></div></div><div class="card"><div class="row"><div class="sk" style="width:48px;height:48px;flex:none;border-radius:50%"></div><div><div class="sk" style="height:14px;width:60%"></div><div class="sk" style="height:12px;width:40%;margin-top:8px"></div></div></div></div>`;
+const skList = n => Array.from({length:n}, () => `<div class="card"><div class="acc"><div class="sk" style="width:48px;height:48px;border-radius:50%;flex:none"></div><div class="grow"><div class="sk" style="height:14px;width:55%"></div><div class="sk" style="height:11px;width:35%;margin-top:8px"></div></div></div><div class="sk" style="height:26px;margin-top:14px"></div></div>`).join('');
+$('#home').innerHTML = skHome; $('#accs').innerHTML = skList(2); $('#svcs').innerHTML = skList(2);
+$('#recent').innerHTML = '<div class="sk" style="height:40px"></div><div class="sk" style="height:40px;margin-top:10px"></div>';
+$('#sets').innerHTML = skList(3);
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  haptic(); document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'v-' + b.dataset.v));
+  window.scrollTo({top:0, behavior:'smooth'});
+});
+
+/* ---------- render ---------- */
+function avatar(a, size) {
+  const s = size ? `style="width:${size}px;height:${size}px"` : '';
+  return `<div class="av" ${s}>${a.pic ? `<img src="${a.pic}" alt="">` : `<span>${esc((a.username||'?')[0].toUpperCase())}</span>`}</div>`;
+}
+function statusTag(a) {
+  const st = a.status, map = {active:['ok','Active'], paused:['warn','Resting'], logging_in:['warn','Logging in'], login_failed:['bad','Login needed'], private:['bad','Private'], link_failed:['bad','Not linked']};
+  const [c, t] = map[st] || ['', st || 'unknown'];
+  return `<span class="tag ${c}">${a.disabled ? 'Disabled' : t}</span>`;
+}
+function checkTag(a) {
+  const c = a.check_status; if (!c) return '';
+  const cls = c === 'passed' || c === 'skipped' ? 'ok' : c === 'failed' ? 'bad' : 'warn';
+  return `<span class="tag ${cls}">PR check: ${esc(c)}</span>`;
+}
+function confTag(a) {
+  const s = (a.confirm || {}).state; if (!s) return '';
+  const cls = s === 'confirmed' ? 'ok' : s === 'failed' ? 'bad' : 'warn';
+  const t = {none:'IG: not confirmed', waiting:'IG: confirm post waiting', checking:'IG: first like checking', failed:'IG: confirm retry', confirmed:'IG: confirmed'}[s] || s;
+  return `<span class="tag ${cls}">${t}</span>`;
+}
+function capBar(label, o) {
+  if (!o || !o.day) return '';
+  const d = o.day, h = o.hour || {}; const pct = d.cap ? Math.min(100, 100 * (d.used||0) / d.cap) : 0;
+  return `<div class="kv"><span>${label} today</span><span>${d.used ?? 0}/${d.cap ?? '–'} · hour ${h.used ?? 0}/${h.cap ?? '–'}${o.wait ? ' · wait ' + Math.ceil(o.wait/60) + 'm' : ''}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+}
+function renderHome() {
+  const e = D.earnings, w = D.worker;
+  const run = D.running.length ? D.running.map(r => `<div class="item"><div class="ic"><span class="spin" style="border-top-color:#22D3EE"></span></div><div class="grow"><div class="trunc"><b>@${esc(r.account)}</b> · ${esc(r.action)}</div><div class="muted small trunc">${esc(r.url)}</div></div><div class="amt">${money(r.reward)}</div></div>`).join('')
+    : `<div class="muted small">${w.on ? (w.note ? esc(w.note) : 'Waiting for the next task — pacing keeps the account safe.') : 'Worker is off.'}</div>`;
+  const accs = D.accounts.length ? D.accounts.map(a => `<div class="item"><div style="flex:none">${avatar(a, 40)}</div><div class="grow"><div class="trunc"><b>@${esc(a.username)}</b></div><div class="tags" style="margin-top:4px">${statusTag(a)}${confTag(a)}</div></div><div class="muted small">${a.today} today</div></div>`).join('')
+    : `<div class="empty"><b>No accounts yet</b>Add your public Instagram account to start.<div style="margin-top:12px"><button class="btn primary sm" onclick="openAdd()">+ Add account</button></div></div>`;
+  $('#home').innerHTML = `
+  <div class="card hero">
+    <div class="label">Earned today</div>
+    <div class="big num">${money(e.today.earned)}</div>
+    <div class="muted small">${money(e.today.pending)} awaiting PR.SOCIAL's check · ${e.today.done} tasks</div>
+    <div class="row" style="margin-top:14px">
+      <div class="mini"><div class="label">7 days</div><div class="num">${money(e.week.earned)}</div><div class="muted small">${e.week.done} tasks</div></div>
+      <div class="mini"><div class="label">All time</div><div class="num">${money(e.total.earned)}</div><div class="muted small">${e.total.done} tasks</div></div>
+    </div>
+  </div>
+  <div class="card wk">
+    <div class="t"><div style="font-weight:700;font-family:'Plus Jakarta Sans'">Worker</div><div class="muted small">${w.on ? 'Running' + (w.since ? ' since ' + ago(w.since) : '') + (w.in_hours ? '' : ' · resting (outside active hours)') : 'Stopped'}</div></div>
+    <button class="switch ${w.on ? 'on' : ''}" id="wsw" onclick="toggleWorker()" aria-label="Worker"></button>
+  </div>
+  <div class="sec"><h3>Running now</h3></div><div class="card">${run}</div>
+  <div class="sec"><h3>Accounts</h3><button class="link" onclick="go('acc')">Manage</button></div><div class="card">${accs}</div>
+  ${D.events.length ? `<div class="sec"><h3>Activity</h3></div><div class="card">${D.events.slice(0,6).map(ev => `<div class="item"><div class="ic">${ev.level==='ok'?'<svg viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.5"><path d="M5 12l5 5 9-10"/></svg>':ev.level==='error'||ev.level==='warn'?'<svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2.5"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="#8B93AD" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>'}</div><div class="grow small">${esc(ev.text)}<div class="muted">${ago(ev.ts)}</div></div></div>`).join('')}</div>` : ''}
+  <div class="foot">Earned = counted by PR.SOCIAL. Instagram likes and follows are checked before they pay.</div>`;
+}
+function renderAccounts() {
+  if (!D.accounts.length) { $('#accs').innerHTML = `<div class="card empty"><b>No accounts yet</b>Accounts must be public. Your login is stored encrypted; Instagram codes are asked here or in the chat.<div style="margin-top:14px"><button class="btn primary" onclick="openAdd()">+ Add Instagram account</button></div></div>`; return; }
+  $('#accs').innerHTML = D.accounts.map(a => {
+    const lim = a.limits || {};
+    const job = a.job && !['done','failed'].includes(a.job.stage) ? `<div class="kv"><span><span class="spin" style="width:14px;height:14px;vertical-align:-2px"></span> ${esc({login:'Logging in…',code:'Waiting for your code',verifying:'Checking code…',profile:'Reading profile…',linking:'Linking to PR.SOCIAL…'}[a.job.stage] || a.job.stage)}</span></div>` : '';
+    const codeBox = a.code_wait ? `<div class="field"><label>Instagram sent a code (${esc(a.code_wait.kind === '2fa' ? '2-step verification' : a.code_wait.detail)})</label><div class="row"><input class="input code" id="code-${esc(a.username)}" inputmode="numeric" maxlength="8" placeholder="••••••"><button class="btn primary" style="flex:0 0 96px" onclick="sendCode('${esc(a.username)}', this)">Send</button></div></div>` : '';
+    return `<div class="card">
+      <div class="acc">${avatar(a)}<div class="grow"><div class="n trunc">@${esc(a.username)}</div><div class="muted small trunc">${esc(a.full_name || '')}${a.followers != null ? ' · ' + a.followers + ' followers' : ''}</div></div></div>
+      <div class="tags">${statusTag(a)}${checkTag(a)}${confTag(a)}${lim.warmup ? '<span class="tag warn">First week: half pace</span>' : ''}</div>
+      ${capBar('Follows', lim.follow)}${capBar('Likes', lim.like)}
+      <div class="kv"><span>Done on PR.SOCIAL</span><span>${a.tasks_completed ?? '–'}</span></div>
+      <div class="kv"><span>Next action</span><span>${a.paused_until && new Date(a.paused_until) > new Date() ? 'resting ' + until(a.paused_until) : a.next_at ? until(a.next_at) : '–'}</span></div>
+      ${(a.confirm||{}).post_url ? `<div class="kv"><span>Confirmation post</span><a class="link" href="${esc(a.confirm.post_url)}" target="_blank">open</a></div>` : ''}
+      ${job}${codeBox}
+      ${a.last_error ? `<div class="err">${esc(a.last_error)}</div>` : ''}
+      <div class="acts">
+        ${['login_failed'].includes(a.status) ? `<button class="btn sm primary" onclick="relogin('${esc(a.username)}', this)">Re-login</button>` : `<button class="btn sm ghost" onclick="relogin('${esc(a.username)}', this)">Re-login</button>`}
+        ${['private','link_failed'].includes(a.status) ? `<button class="btn sm primary" onclick="relink('${esc(a.username)}', this)">Retry link</button>` : ''}
+        <button class="btn sm ghost" onclick="toggleAcc('${esc(a.username)}', ${a.disabled ? 'true' : 'false'}, this)">${a.disabled ? 'Enable' : 'Disable'}</button>
+        <button class="btn sm danger" onclick="removeAcc('${esc(a.username)}', this)">Remove</button>
+      </div></div>`;
+  }).join('');
+}
+function renderServices() {
+  $('#svcs').innerHTML = D.services.length ? D.services.map(s => `<div class="card"><div class="acc"><div class="ic" style="width:44px;height:44px;border-radius:14px">${s.action === 'follow' ? '<svg viewBox="0 0 24 24" fill="none" stroke="url(#g)" stroke-width="2.2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c.8-4 3.6-6 7-6s6.2 2 7 6M19 8v6M16 11h6"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="url(#g)" stroke-width="2.2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>'}</div>
+    <div class="grow"><div class="n">${esc(s.name)}</div><div class="muted small">${money(s.reward)} per action · ${money((s.reward||0)*1000)} per 1,000</div></div></div>
+    <div class="row" style="margin-top:12px"><div class="mini"><div class="label">Open orders</div><div class="num">${s.available ?? 0}</div></div><div class="mini"><div class="label">Slots</div><div class="num">${s.slots ?? '–'}</div></div><div class="mini"><div class="label">Delay</div><div class="num">${s.delay ?? 15}s</div></div></div></div>`).join('')
+    : `<div class="card empty"><b>No services</b>${D.api_error ? 'PR.SOCIAL: ' + esc(D.api_error) : 'Nothing open right now.'}</div>`;
+  const R = D.recent || [];
+  $('#recent').innerHTML = R.length ? R.map(r => { const st = r.status; const cls = st === 'paid' ? 'ok' : st === 'on_check' ? 'warn' : 'bad'; const lab = {paid:'Paid', on_check:'Checking', failed:'Refused', ignored:'Skipped', cancelled:'Broken link'}[st] || st;
+    return `<div class="item"><div class="grow"><div class="trunc"><b>@${esc(r.account)}</b> · ${esc(r.action)}</div><div class="muted small trunc">${esc(r.url || '')}</div></div><div style="text-align:right"><div class="amt">${['paid','on_check'].includes(st) ? money(r.reward) : '–'}</div><span class="tag ${cls}">${lab}</span><div class="muted small">${ago(r.ts)}</div></div></div>`; }).join('')
+    : `<div class="empty"><b>No tasks yet</b>Completed tasks show up here.</div>`;
+}
+function renderSettings() {
+  const s = D.settings, k = D.api_key;
+  const st = (key, label, hint, step, unit) => `<div class="set"><div class="grow"><b>${label}</b><span class="muted small">${hint}</span></div><div class="stepper"><button onclick="bump('${key}',-${step})">−</button><span id="s-${key}">${s[key]}${unit||''}</span><button onclick="bump('${key}',${step})">+</button></div></div>`;
+  const tg2 = (key, label, hint) => `<div class="set"><div class="grow"><b>${label}</b><span class="muted small">${hint}</span></div><button class="switch ${s[key] ? 'on' : ''}" onclick="flip('${key}', this)"></button></div>`;
+  $('#sets').innerHTML = `
+  <div class="sec" style="margin-top:4px"><h3>PR.SOCIAL API key</h3></div>
+  <div class="card">
+    <div class="keybox"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="url(#g)" stroke-width="2.2"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></svg><span class="grow trunc" id="kmask">${esc(k.masked || 'No key')}</span><span class="tag ${k.source === 'custom' ? 'ok' : ''}">${k.source === 'custom' ? 'Your key' : k.source === 'default' ? 'Default' : 'Missing'}</span></div>
+    <div class="muted small" style="margin-top:8px" id="ktest">${k.last_test ? (k.last_test.ok ? 'Last test: working · ' + k.last_test.open + ' open orders' : 'Last test failed: ' + esc(k.last_test.error)) : ''}</div>
+    <div class="field"><label>Enter or replace key</label><input class="input" id="knew" type="password" autocomplete="off" placeholder="prsa_…"></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" onclick="testKey(this)">Test key</button><button class="btn primary" onclick="saveKey(this)">Save</button></div>
+    ${k.source === 'custom' ? `<button class="btn ghost" style="margin-top:10px" onclick="resetKey(this)">Use the default key</button>` : ''}
+    <div class="muted small" style="margin-top:10px">Stored encrypted on the server and never shown again in full. A key is tested before it's saved.</div>
+  </div>
+  <div class="sec"><h3>Pacing (per account)</h3></div>
+  <div class="card">
+    ${st('min_gap','Gap between actions','PR.SOCIAL asks 15 s minimum',15,'s')}
+    ${st('jitter','Random extra wait','Makes timing less robotic',15,'s')}
+    ${st('max_hour','Max per hour','PR.SOCIAL caps apply too',1)}
+    ${st('max_day','Max per day','Start low on a fresh account',5)}
+    ${st('active_from','Start hour (WAT)','Worker rests outside these hours',1,':00')}
+    ${st('active_to','End hour (WAT)','',1,':00')}
+  </div>
+  <div class="sec"><h3>Tasks</h3></div>
+  <div class="card">${tg2('follows','Follows','Pays more, checked within hours')}${tg2('likes','Likes','First like confirms the account')}${tg2('notify_each','Ping me on each task','Off: only problems + a daily summary')}</div>
+  <div class="foot">Owner-only · ${esc(D.owner || '')}</div>`;
+}
+function render() {
+  if (!D) return;
+  const w = D.worker; $('#wdot').className = 'dot' + (w.on ? ' on' : ''); $('#wtxt').textContent = w.on ? 'Worker on' : 'Worker off';
+  $('#updated').textContent = 'Updated ' + new Date(D.now).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  renderHome(); renderAccounts(); renderServices();
+  if (!document.activeElement || !document.activeElement.closest || !document.activeElement.closest('#v-set')) renderSettings();
+  if (addFor) renderAddProgress();
+}
+async function load(refresh) {
+  try {
+    const j = await api('dash', {refresh: !!refresh});
+    if (!j.ok) throw new Error(j.error || 'Could not load');
+    D = j; render();
+  } catch (e) {
+    if (firstLoad) $('#home').innerHTML = `<div class="card empty"><b>Can't open the dashboard</b>${esc(e.message)}<div style="margin-top:12px"><button class="btn ghost sm" onclick="load(true)">Try again</button></div></div>`;
+    else toast(e.message);
+  } finally {
+    if (firstLoad) { firstLoad = false; setTimeout(() => $('#splash').classList.add('hide'), 150); }
+  }
+}
+function go(v) { document.querySelector(`.tab[data-v="${v}"]`).click(); }
+
+/* ---------- actions ---------- */
+async function toggleWorker() {
+  const sw = $('#wsw'); if (sw.classList.contains('busy')) return; haptic('medium');
+  const want = !D.worker.on; sw.classList.add('busy'); sw.classList.toggle('on', want);
+  try { const r = await api('worker', {on: want}); if (!r.ok) { toast(r.error, 4000); sw.classList.toggle('on', !want); } else toast(want ? 'Worker started — slow and steady' : 'Worker stopped'); await load(); }
+  catch (e) { toast(e.message); } finally { sw.classList.remove('busy'); }
+}
+async function sendCode(u, btn) {
+  const v = ($('#code-' + u) || $('#addcode') || {}).value || ''; if (!v.trim()) return toast('Enter the code');
+  await busy(btn, async () => { const r = await api('accounts/code', {username: u, code: v}); toast(r.ok ? 'Code sent' : r.error); await load(); });
+}
+async function relogin(u, btn) { await busy(btn, async () => { const r = await api('accounts/relogin', {username: u}); toast(r.ok ? 'Logging in again…' : r.error); addFor = r.ok ? u : addFor; if (r.ok) { openProgress(u); } await load(); }); }
+async function relink(u, btn) { await busy(btn, async () => { const r = await api('accounts/link', {username: u}); toast(r.ok ? 'Linking…' : r.error); if (r.ok) openProgress(u); await load(); }); }
+async function toggleAcc(u, en, btn) { await busy(btn, async () => { await api('accounts/toggle', {username: u, enabled: en}); await load(); }); }
+async function removeAcc(u, btn) {
+  const doIt = async () => busy(btn, async () => { const r = await api('accounts/remove', {username: u}); toast(r.ok ? '@' + u + ' removed' : r.error, 4000); await load(); });
+  if (tg && tg.showConfirm) tg.showConfirm(`Remove @${u}? It's unlinked from PR.SOCIAL and its saved login is deleted.`, ok => ok && doIt()); else if (confirm('Remove @' + u + '?')) doIt();
+}
+async function loadServices(btn) { await busy(btn, async () => { await api('services'); await load(true); }); }
+async function bump(k, d) {
+  const s = D.settings; const p = {}; p[k] = (s[k] || 0) + d; haptic();
+  const r = await api('settings', {patch: p}); if (r.ok) { D.settings = r.settings; const el = $('#s-' + k); if (el) el.textContent = r.settings[k] + ({min_gap:'s',jitter:'s',active_from:':00',active_to:':00'}[k] || ''); }
+}
+async function flip(k, el) { haptic(); el.classList.add('busy'); const p = {}; p[k] = !D.settings[k]; const r = await api('settings', {patch: p}); el.classList.remove('busy'); if (r.ok) { D.settings = r.settings; el.classList.toggle('on', !!r.settings[k]); } }
+async function testKey(btn) {
+  const key = $('#knew').value.trim();
+  await busy(btn, async () => { const r = await api('apikey/test', {key}); const t = r.test; $('#ktest').textContent = t.ok ? `Working · ${t.services} services · ${t.open} open orders` : 'Not working: ' + t.error; toast(t.ok ? 'Key works' : 'Key refused: ' + t.error); });
+}
+async function saveKey(btn) {
+  const key = $('#knew').value.trim(); if (!key) return toast('Paste a key first');
+  await busy(btn, async () => { const r = await api('apikey/save', {key}); if (r.ok) { $('#knew').value = ''; toast('Saved · ' + r.masked); haptic('medium'); await load(); renderSettings(); } else toast(r.error, 4000); });
+}
+async function resetKey(btn) { await busy(btn, async () => { await api('apikey/reset'); toast('Using the default key'); await load(); renderSettings(); }); }
+
+/* ---------- add account sheet ---------- */
+function openSheet(html) { $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#scrim').classList.add('show'); $('#sheet').classList.add('show'); }
+function closeSheet() { $('#scrim').classList.remove('show'); $('#sheet').classList.remove('show'); addFor = null; }
+function openAdd() {
+  haptic(); addFor = null;
+  openSheet(`<h2>Add Instagram account</h2><div class="muted small">Must be a public account you own. The password is stored encrypted and only used to log in for tasks.</div>
+  <div class="field"><label>Username</label><input class="input" id="au" autocapitalize="off" autocomplete="off" placeholder="yourname"></div>
+  <div class="field"><label>Password</label><input class="input" id="ap" type="password" autocomplete="off" placeholder="••••••••"></div>
+  <details class="field"><summary class="muted small">Advanced: proxy</summary><input class="input" id="ax" style="margin-top:8px" autocomplete="off" placeholder="http://user:pass@host:port (optional)"></details>
+  <button class="btn primary" style="margin-top:18px" id="abtn" onclick="submitAdd(this)">Log in & link</button>
+  <div class="muted small" style="margin-top:10px">If Instagram sends a code, you'll enter it here or in the chat.</div>`);
+  setTimeout(() => $('#au') && $('#au').focus(), 350);
+}
+async function submitAdd(btn) {
+  const u = $('#au').value.trim().replace(/^@/, '').toLowerCase(), p = $('#ap').value, x = ($('#ax') || {}).value || '';
+  if (!u || !p) return toast('Enter username and password');
+  await busy(btn, async () => { const r = await api('accounts/add', {username: u, password: p, proxy: x}); if (!r.ok) return toast(r.error, 4000); openProgress(r.username); await load(); });
+}
+function openProgress(u) { addFor = u; openSheet(`<h2>@${esc(u)}</h2><div class="muted small">Hang tight — this can take up to a minute.</div><div id="aprog" class="steps"></div><div id="acode"></div><div id="adone"></div>`); renderAddProgress(); clearInterval(pollT); pollT = setInterval(() => { if (!addFor) return clearInterval(pollT); load(); }, 2500); }
+function renderAddProgress() {
+  const a = (D && D.accounts.find(x => x.username === addFor)) || {job: {stage: 'login'}};
+  const job = a.job || {stage: a.status === 'active' ? 'done' : 'login'};
+  const order = ['login', 'code', 'profile', 'linking', 'done'];
+  let idx = order.indexOf(job.stage === 'verifying' ? 'code' : job.stage); const failed = job.stage === 'failed';
+  if (failed) idx = order.indexOf(a.status === 'private' || a.status === 'link_failed' ? 'linking' : 'login');
+  const labels = {login: 'Logging in to Instagram', code: 'Security code (only if Instagram asks)', profile: 'Reading profile & picture', linking: 'Linking to PR.SOCIAL', done: 'Ready'};
+  const el = $('#aprog'); if (!el) return;
+  el.innerHTML = order.map((k, i) => `<div class="step ${i < idx || job.stage === 'done' ? 'done' : i === idx ? (failed ? 'fail' : 'cur') : ''}"><span class="b"></span>${labels[k]}</div>`).join('');
+  $('#acode').innerHTML = a.code_wait ? `<div class="field"><label>Code from Instagram (${esc(a.code_wait.kind === '2fa' ? '2-step verification' : a.code_wait.detail)})</label><input class="input code" id="addcode" inputmode="numeric" maxlength="8" placeholder="••••••"></div><button class="btn primary" style="margin-top:12px" onclick="sendCode('${esc(addFor)}', this)">Send code</button>` : '';
+  if (job.stage === 'done' || a.status === 'active') { $('#adone').innerHTML = `<div class="acc" style="margin-top:10px">${avatar(a)}<div><b>@${esc(a.username)}</b><div class="muted small">Linked. Start the worker from Home.</div></div></div><button class="btn primary" style="margin-top:16px" onclick="closeSheet();go('home')">Done</button>`; clearInterval(pollT); haptic('medium'); }
+  else if (failed) { $('#adone').innerHTML = `<div class="err">${esc(job.error || a.last_error || 'Something went wrong')}</div><button class="btn ghost" style="margin-top:12px" onclick="closeSheet()">Close</button>`; clearInterval(pollT); }
+}
+
+load();
+setInterval(() => { if (!document.hidden && !addFor) load(); }, 12000);
+</script>
+</body>
+</html>
