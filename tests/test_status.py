@@ -203,6 +203,22 @@ def test_api_status_owner_only():
     asyncio.run(main())
 
 
+def test_owner_pause_resume():
+    async def main():
+        with tempfile.TemporaryDirectory() as tmp:
+            c, w = await setup(tmp)
+            u = next(iter(c.state["accounts"]))
+            await c.pause_account(u, 86400, "Instagram blocked actions for now (action block).", notify=False)
+            assert c.is_resting(u)
+            assert await c.owner_resume(u)
+            a = c.acc(u)
+            assert not c.is_resting(u) and a["status"] == "active" and not a.get("paused_until")
+            assert await c.owner_pause(u) and c.is_resting(u) and c.acc(u)["disabled"]
+            assert await c.owner_resume(u) and not c.is_resting(u)
+            assert not await c.owner_pause("nobody")
+    asyncio.run(main())
+
+
 def test_ig_http_timeouts():
     class Sess:
         def __init__(self):

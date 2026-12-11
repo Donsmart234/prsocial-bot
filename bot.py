@@ -287,6 +287,10 @@ async def accounts_text(c: Core) -> str:
 def acc_kb(c: Core) -> InlineKeyboardMarkup:
     rows = []
     for u, a in sorted(c.state["accounts"].items()):
+        if c.is_resting(u):
+            rows.append([InlineKeyboardButton(f"▶️ Resume @{u}", callback_data=f"rs:{u}")])
+        else:
+            rows.append([InlineKeyboardButton(f"⏸ Pause @{u}", callback_data=f"ps:{u}")])
         rows.append([InlineKeyboardButton(f"Re-login @{u}", callback_data=f"rl:{u}"),
                      InlineKeyboardButton("Remove", callback_data=f"rm?:{u}")])
         if a.get("status") in ("private", "link_failed"):
@@ -327,6 +331,39 @@ async def remove_cmd(update: Update, ctx):
         await update.message.reply_text("Usage: /remove username")
         return
     await do_remove(update.message, core_of(ctx), ctx.args[0].lstrip("@").lower())
+
+
+def _pick_account(c: Core, args) -> str | None:
+    if args:
+        return args[0].lstrip("@").lower()
+    accs = list(c.state["accounts"])
+    return accs[0] if len(accs) == 1 else None
+
+
+async def pause_cmd(update: Update, ctx):
+    if not await guard(update, ctx):
+        return
+    c = core_of(ctx)
+    u = _pick_account(c, ctx.args)
+    if not u:
+        await update.message.reply_text("Usage: /pause username")
+        return
+    ok = await c.owner_pause(u)
+    await update.message.reply_text(f"⏸ @{u} paused. /resume {u} to start it again." if ok else "Unknown account.")
+
+
+async def resume_cmd(update: Update, ctx):
+    if not await guard(update, ctx):
+        return
+    c = core_of(ctx)
+    u = _pick_account(c, ctx.args)
+    if not u:
+        await update.message.reply_text("Usage: /resume username")
+        return
+    ok = await c.owner_resume(u)
+    msg = (f"▶️ @{u} resumed." + ("" if c.state.get("worker_on") else " The worker is off; tap Start worker.")
+           + " If Instagram blocks again, let it rest.") if ok else "Unknown account."
+    await update.message.reply_text(msg)
 
 
 async def do_remove(msg, c: Core, u: str):
@@ -519,6 +556,18 @@ async def on_cb(update: Update, ctx):
         await q.message.reply_text(f"Remove @{u}? It will be unlinked from PR.SOCIAL and its saved login deleted.",
                                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Yes, remove", callback_data=f"rm:{u}"),
                                                                        InlineKeyboardButton("Keep", callback_data="acc")]]))
+    elif data.startswith("ps:") or data.startswith("rs:"):
+        u = data[3:]
+        ok = await (c.owner_pause(u) if data.startswith("ps:") else c.owner_resume(u))
+        if not ok:
+            await q.message.reply_text("Unknown account.")
+        else:
+            await q.message.reply_text(f"⏸ @{u} paused." if data.startswith("ps:") else
+                                       f"▶️ @{u} resumed. If Instagram blocks again, let it rest.")
+        try:
+            await q.edit_message_reply_markup(reply_markup=acc_kb(c))
+        except TelegramError:
+            pass
     elif data.startswith("rm:"):
         await do_remove(q.message, c, data[3:])
     elif data.startswith("rl:"):
@@ -557,6 +606,7 @@ async def post_init(app: Application):
             ("status", "Worker status: awake, sleeping, paused"), ("dash", "Dashboard"),
             ("add", "Add Instagram account"), ("accounts", "Accounts"),
             ("telegram", "Add / watch Telegram accounts"),
+            ("pause", "Pause an account: /pause username"), ("resume", "Resume an account now"),
             ("worker", "Start/stop: /worker on|off"), ("settings", "Pacing"), ("setkey", "Use another API key"),
             ("app", "Open the app"), ("help", "Help"), ("cancel", "Stop the current step"))])
         await app.bot.set_my_short_description("Private PR.SOCIAL earnings dashboard and worker.")
@@ -576,6 +626,8 @@ def register(app: Application):
     app.add_handler(CommandHandler("add", add_cmd))
     app.add_handler(CommandHandler(["telegram", "tg"], telegram_cmd))
     app.add_handler(CommandHandler("remove", remove_cmd))
+    app.add_handler(CommandHandler("pause", pause_cmd))
+    app.add_handler(CommandHandler("resume", resume_cmd))
     app.add_handler(CommandHandler("cancel", cancel_cmd))
     app.add_handler(CommandHandler("setkey", setkey_cmd))
     app.add_handler(CommandHandler("defaultkey", defaultkey_cmd))

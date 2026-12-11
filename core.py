@@ -431,6 +431,45 @@ class Core:
             a.pop("paused_until", None)
         await self.save()
 
+    async def owner_pause(self, username: str) -> bool:
+        """Owner taps Pause: the account stops taking tasks until the owner resumes it."""
+        a = self.acc(username)
+        if not a:
+            return False
+        a["disabled"] = True
+        await self.save()
+        self.event(f"@{username} paused by you", "info", username)
+        return True
+
+    async def owner_resume(self, username: str) -> bool:
+        """Owner taps Resume: clears the owner pause and any rest (also an Instagram rest), wakes the worker."""
+        a = self.acc(username)
+        if not a:
+            return False
+        a["disabled"] = False
+        a.pop("paused_until", None)
+        a["next_at"] = None
+        if a.get("status") == "paused":
+            a["status"] = "active"
+        a["last_error"] = ""
+        await self.save()
+        self.event(f"@{username} resumed by you", "ok", username)
+        self.worker_wake.set()
+        return True
+
+    def is_resting(self, username: str) -> bool:
+        a = self.acc(username) or {}
+        if a.get("disabled"):
+            return True
+        pu = a.get("paused_until")
+        if not pu:
+            return False
+        try:
+            p = _parse_iso(pu)
+            return bool(p and p > utcnow())
+        except Exception:  # noqa: BLE001
+            return False
+
     # ---- PR.SOCIAL snapshots -----------------------------------------------------------------------------
     async def refresh_services(self, force=False):
         if not force and time.monotonic() - self.services_at < 90:

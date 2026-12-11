@@ -320,7 +320,7 @@ function renderAccounts() {
       <div class="acts">
         ${['login_failed'].includes(a.status) ? `<button class="btn sm primary" onclick="relogin('${esc(a.username)}', this)">Re-login</button>` : `<button class="btn sm ghost" onclick="relogin('${esc(a.username)}', this)">Re-login</button>`}
         ${['private','link_failed'].includes(a.status) ? `<button class="btn sm primary" onclick="relink('${esc(a.username)}', this)">Retry link</button>` : ''}
-        <button class="btn sm ghost" onclick="toggleAcc('${esc(a.username)}', ${a.disabled ? 'true' : 'false'}, this)">${a.disabled ? 'Enable' : 'Disable'}</button>
+        ${(a.disabled || (a.paused_until && new Date(a.paused_until) > new Date())) ? `<button class="btn sm primary" onclick="resumeAcc('${esc(a.username)}', this)">Resume</button>` : `<button class="btn sm ghost" onclick="pauseAcc('${esc(a.username)}', this)">Pause</button>`}
         <button class="btn sm danger" onclick="removeAcc('${esc(a.username)}', this)">Remove</button>
       </div></div>`;
   }).join('');
@@ -431,6 +431,8 @@ async function sendCode(u, btn) {
 }
 async function relogin(u, btn) { await busy(btn, async () => { const r = await api('accounts/relogin', {username: u}); toast(r.ok ? 'Logging in again…' : r.error); addFor = r.ok ? u : addFor; if (r.ok) { openProgress(u); } await load(); }); }
 async function relink(u, btn) { await busy(btn, async () => { const r = await api('accounts/link', {username: u}); toast(r.ok ? 'Linking…' : r.error); if (r.ok) openProgress(u); await load(); }); }
+async function pauseAcc(u, btn) { await busy(btn, async () => { const r = await api('accounts/pause', {username: u}); toast(r.ok ? '@' + u + ' paused' : r.error); await load(); }); }
+async function resumeAcc(u, btn) { await busy(btn, async () => { const r = await api('accounts/resume', {username: u}); toast(r.ok ? '@' + u + ' resumed' : r.error); await load(); }); }
 async function toggleAcc(u, en, btn) { await busy(btn, async () => { await api('accounts/toggle', {username: u, enabled: en}); await load(); }); }
 async function removeAcc(u, btn) {
   const doIt = async () => busy(btn, async () => { const r = await api('accounts/remove', {username: u}); toast(r.ok ? '@' + u + ' removed' : r.error, 4000); await load(); });

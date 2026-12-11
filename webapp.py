@@ -156,6 +156,12 @@ class MiniApp:
             u = str(b.get("username", "")).lower()
             await c.set_account_enabled(u, bool(b.get("enabled")))
             return {"ok": True}
+        if name == "accounts/pause":
+            ok = await c.owner_pause(str(b.get("username", "")).lower())
+            return {"ok": ok, "error": None if ok else "Unknown account."}
+        if name == "accounts/resume":
+            ok = await c.owner_resume(str(b.get("username", "")).lower())
+            return {"ok": ok, "error": None if ok else "Unknown account."}
         if name == "worker":
             return await self.worker.set_on(bool(b.get("on")))
         if name == "settings":
