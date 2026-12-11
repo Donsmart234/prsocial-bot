@@ -144,6 +144,26 @@ def test_unconfirmed_account_gets_confirmation_post():
     asyncio.run(main())
 
 
+def test_unconfirmed_no_orders_is_waiting_and_told_once():
+    async def main():
+        with tempfile.TemporaryDirectory() as tmp:
+            c, w = await setup(tmp, conf_state="none")
+            c.confirm["acc1"] = {"state": "none", "how": "like_task"}
+            c.api.push("/getOrder", {"error": "empty", "retry_after": 60})
+            await w.work_one("acc1", c.acc("acc1"))
+            c.acc("acc1")["next_at"] = None
+            c.api.push("/accounts/confirm", {"error": "confirm_unavailable"})
+            await w.work_one("acc1", c.acc("acc1"))
+            st = c.worker_status()
+            assert st["state"] == "waiting" and "first like" in st["detail"], st
+            assert sum("can't start yet" in m for m in c.sent) == 1
+            c.acc("acc1")["next_at"] = None
+            await w.work_one("acc1", c.acc("acc1"))
+            assert sum("can't start yet" in m for m in c.sent) == 1
+            assert not c.ig["acc1"].done          # nothing faked
+    asyncio.run(main())
+
+
 def test_check_pending_requeues():
     async def main():
         with tempfile.TemporaryDirectory() as tmp:

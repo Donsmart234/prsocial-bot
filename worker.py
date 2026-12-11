@@ -288,11 +288,28 @@ class Worker:
             await self._requeue_check(u, pr.get("check_status"))
         svc = self._pick_service(u)
         if svc is None:
-            self.step(f"@{u}: no service to ask right now ({self._why_no_service(u)})")
-            if conf.get("state") in ("none", "failed", None) and conf.get("required", True) is not False:
+            why = self._why_no_service(u)
+            self.step(f"@{u}: no service to ask right now ({why})")
+            unconfirmed = conf.get("state") in ("none", "failed", None) and conf.get("required", True) is not False
+            if unconfirmed:
                 ok = await self._ask_confirm_post(u)
                 if ok:
+                    c.waiting_orders = False
                     return
+            c.waiting_orders = True
+            if unconfirmed and "needs IG confirm" in why:
+                c.waiting_reason = (f"@{u} must do its first like to be confirmed; PR.SOCIAL has no like order or "
+                                    f"confirmation post for it right now. Checking every minute.")
+                day = local_now().strftime("%Y-%m-%d")
+                if c.state.get("unconfirmed_note_day") != day:
+                    c.state["unconfirmed_note_day"] = day
+                    await c.notify(f"ℹ️ @{u} can't start yet: PR.SOCIAL only gives follows after the account's "
+                                   f"first like confirms it, and right now it has no like order or confirmation post "
+                                   f"for @{u}. I'm checking every minute and will do that like as soon as one "
+                                   f"comes (you'll get a 'First task done' message).")
+                    await c.save()
+            else:
+                c.waiting_reason = f"No order for @{u} right now ({why}). Checking again soon."
             a["next_at"] = iso(utcnow() + timedelta(seconds=60))
             return
         sid = svc["service_id"]
@@ -392,7 +409,7 @@ class Worker:
         if time.monotonic() < nxt:
             return False
         self._confirm_ask_at = getattr(self, "_confirm_ask_at", {})
-        self._confirm_ask_at[u] = time.monotonic() + 300
+        self._confirm_ask_at[u] = time.monotonic() + 180
         r = await c.api.accounts_confirm([u], post=True)
         row = next((x for x in (r.get("accounts") or []) if (x.get("username") or "").lower() == u), None)
         self.step(f"@{u}: asked PR.SOCIAL for a confirmation post -> "
@@ -458,6 +475,7 @@ class Worker:
             if not any(self.cool.get((u, s.get("service_id")), 0) <= now for s in c.services
                        if s.get("platform") == "instagram" and int(s.get("available") or 0) > 0):
                 c.waiting_orders = True
+                c.waiting_reason = f"PR.SOCIAL had no order for @{u} on the open services. Checking again soon."
         elif err == "flood":
             if r.get("local"):
                 return

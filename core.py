@@ -75,6 +75,7 @@ class Core:
         self.worker_ref = None                       # Worker, set by Worker.__init__ (for its cooldowns)
         self.next_check_at: str | None = None        # when the worker loop looks again (ISO, UTC)
         self.waiting_orders = False                  # last look found no order to take
+        self.waiting_reason = ""
         self.last_status_state: str | None = None
 
     # ---- persistence ---------------------------------------------------------------------------------
@@ -702,7 +703,7 @@ class Core:
         secs, u = min(ready)
         if self.waiting_orders:
             out.update(state="waiting", label="Awake · waiting for orders",
-                       detail="No open order right now; checking again soon")
+                       detail=self.waiting_reason or "No open order right now; checking again soon")
             return out
         if secs > 1:
             out.update(state="pacing", label=f"Pacing · next action in {int(secs)}s",
