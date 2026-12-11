@@ -54,7 +54,7 @@ class MiniApp:
         app.router.add_get("/app", self.page)
         app.router.add_get("/app/", self.page)
         app.router.add_get("/static/{name}", self.static)
-        for name in ("dash", "accounts/add", "accounts/code", "accounts/remove", "accounts/relogin",
+        for name in ("dash", "status", "accounts/add", "accounts/code", "accounts/remove", "accounts/relogin",
                      "accounts/link", "accounts/toggle", "worker", "settings", "apikey/save", "apikey/test",
                      "apikey/reset", "services"):
             app.router.add_post(f"/api/{name}", self.handler(name))
@@ -101,6 +101,9 @@ class MiniApp:
         c = self.core
         if name == "dash":
             return {"ok": True, **(await c.snapshot(refresh=bool(b.get("refresh"))))}
+        if name == "status":
+            return {"ok": True, "now": __import__("core").iso(), "status": c.worker_status(),
+                    "worker": {"on": bool(c.state.get("worker_on"))}}
         if name == "services":
             await c.refresh_services(force=True)
             return {"ok": True, "services": (await c.snapshot())["services"]}

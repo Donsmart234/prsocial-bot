@@ -77,12 +77,30 @@ def target_from_url(url: str) -> tuple[str, str]:
     return "unknown", u
 
 
+def _http_timeouts(cl, seconds: float = 45):
+    """instagrapi's requests sessions have no network timeout (its request_timeout is a sleep); a dead connection
+    would block the worker thread forever. Give every HTTP call a timeout."""
+    for name in ("private", "public", "graphql"):
+        sess = getattr(cl, name, None)
+        if sess is None or getattr(sess, "_prs_timeout", False):
+            continue
+        orig = sess.request
+
+        def req(method, url, _orig=orig, **kw):
+            if kw.get("timeout") is None:
+                kw["timeout"] = seconds
+            return _orig(method, url, **kw)
+        sess.request = req
+        sess._prs_timeout = True
+
+
 def _make_client(settings: dict | None, proxy: str | None):
     if Client is None:
         raise IGError("other", "instagrapi not installed")
     cl = Client()
     cl.delay_range = [2, 5]          # human-like pause before each private-API request
     cl.request_timeout = 20
+    _http_timeouts(cl)
     if proxy:
         cl.set_proxy(proxy)
     if settings:

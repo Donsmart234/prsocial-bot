@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timezone
 
 from telegram import (BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update,
                       WebAppInfo)
@@ -13,7 +13,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler, Con
                           filters)
 
 import config
-from core import Core, local_now
+from core import TZ, Core, local_now
 
 log = logging.getLogger("bot")
 
@@ -53,8 +53,9 @@ def main_kb(c: Core) -> InlineKeyboardMarkup:
     if app_url():
         rows.append([InlineKeyboardButton("Open dashboard", web_app=WebAppInfo(app_url()))])
     rows += [
-        [InlineKeyboardButton("Stop worker" if on else "Start worker", callback_data="w:off" if on else "w:on"),
-         InlineKeyboardButton("Refresh", callback_data="dash")],
+        [InlineKeyboardButton("Status", callback_data="status"),
+         InlineKeyboardButton("Stop worker" if on else "Start worker", callback_data="w:off" if on else "w:on")],
+        [InlineKeyboardButton("Refresh", callback_data="dash")],
         [InlineKeyboardButton("Accounts", callback_data="acc"), InlineKeyboardButton("Add account", callback_data="add")],
         [InlineKeyboardButton("Services", callback_data="svc"), InlineKeyboardButton("Settings", callback_data="set")],
     ]
@@ -64,9 +65,9 @@ def main_kb(c: Core) -> InlineKeyboardMarkup:
 async def dash_text(c: Core, refresh=False) -> str:
     s = await c.snapshot(refresh=refresh)
     e = s["earnings"]
-    w = s["worker"]
-    lines = [f"<b>PR.SOCIAL Worker</b>  ·  {'ON' if w['on'] else 'OFF'}"
-             + (f" ({esc(w['note'])})" if w["on"] and w["note"] else ""), ""]
+    st = s["status"]
+    lines = [f"<b>PR.SOCIAL Worker</b>  ·  {STATE_ICON.get(st['state'], '')} {esc(st['label'])}",
+             f"Last activity {_ago(st.get('last_activity_at'))}", ""]
     for label, k in (("Today", "today"), ("7 days", "week")):
         d = e[k]
         lines.append(f"<b>{label}</b>: {money(d['earned'])} earned · {money(d['pending'])} awaiting check · "
@@ -98,6 +99,78 @@ async def dash_text(c: Core, refresh=False) -> str:
     return "\n".join(lines)
 
 
+STATE_ICON = {"working": "🟢", "waiting": "🟢", "pacing": "🟡", "sleeping": "🌙", "paused": "⏸", "off": "⚪"}
+
+
+def _ago(ts) -> str:
+    if not ts:
+        return "never"
+    try:
+        s = (datetime.now(timezone.utc) - datetime.fromisoformat(ts)).total_seconds()
+    except ValueError:
+        return "?"
+    if s < 60:
+        return f"{int(s)}s ago"
+    if s < 3600:
+        return f"{int(s // 60)}m ago"
+    if s < 86400:
+        return f"{int(s // 3600)}h {int(s % 3600 // 60)}m ago"
+    return f"{int(s // 86400)}d ago"
+
+
+def _at(ts) -> str:
+    if not ts:
+        return "–"
+    try:
+        return datetime.fromisoformat(ts).astimezone(TZ).strftime("%H:%M:%S")
+    except ValueError:
+        return "–"
+
+
+def status_text(c: Core) -> str:
+    st = c.worker_status()
+    icon = STATE_ICON.get(st["state"], "•")
+    label = st["label"]
+    if st["state"] == "pacing" and st.get("next_action_at"):
+        secs = max(0, int((datetime.fromisoformat(st["next_action_at"]) - datetime.now(timezone.utc)).total_seconds()))
+        label = f"Pacing · next action in {secs}s"
+    lines = [f"{icon} <b>{esc(label)}</b>"]
+    if st["state"] == "working" and st.get("task"):
+        t = st["task"]
+        lines.append(f"Now: @{esc(t['account'])} {esc(t['action'])} ({money(t.get('reward'))})")
+    if st["state"] == "paused":
+        lines.append(f"Why: {esc(st.get('reason') or st.get('detail'))}")
+        if st.get("paused_until"):
+            lines.append(f"Resumes: {_at(st['paused_until'])} WAT")
+    elif st.get("detail") and st["state"] not in ("working",):
+        lines.append(esc(st["detail"]))
+    lines.append("")
+    lines.append(f"Last activity: {_ago(st.get('last_activity_at'))}"
+                 + (f" · {esc(st['last_activity'])}" if st.get("last_activity") else ""))
+    if st["state"] == "sleeping":
+        lines.append(f"Wakes at: {_at(st.get('wakes_at'))} WAT")
+    elif st["state"] != "off":
+        lines.append(f"Next check at: {_at(st.get('next_check_at'))} WAT")
+    lines.append(f"Active hours: {st['active_hours']} WAT")
+    return "\n".join(lines)
+
+
+def status_kb(c: Core) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton("Refresh status", callback_data="status:r"),
+             InlineKeyboardButton("Dashboard", callback_data="dash")]]
+    if app_url():
+        rows.insert(0, [InlineKeyboardButton("Open dashboard app", web_app=WebAppInfo(app_url()))])
+    return InlineKeyboardMarkup(rows)
+
+
+async def status_cmd(update: Update, ctx):
+    if not await guard(update, ctx):
+        return
+    c = core_of(ctx)
+    await update.effective_message.reply_text(status_text(c), parse_mode=ParseMode.HTML, reply_markup=status_kb(c),
+                                              disable_web_page_preview=True)
+
+
 # ---------------------------------------------------------------- commands
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     c = core_of(ctx)
@@ -124,7 +197,7 @@ async def dash(update: Update, ctx):
                                               reply_markup=main_kb(c), disable_web_page_preview=True)
 
 
-HELP = ("/dash – dashboard\n/add – add an Instagram account\n/accounts – list accounts\n"
+HELP = ("/status – is the worker awake, sleeping or paused\n/dash – dashboard\n/add – add an Instagram account\n/accounts – list accounts\n"
         "/remove username – unlink an account\n/worker on|off – start or stop\n/settings – pacing\n"
         "/setkey prsa_… – use another PR.SOCIAL API key (message is deleted)\n/defaultkey – back to the default key\n"
         "/cancel – stop the current step\n/app – open the dashboard app")
@@ -373,7 +446,16 @@ async def on_cb(update: Update, ctx):
     c = core_of(ctx)
     data = q.data or ""
     await q.answer()
-    if data == "dash":
+    if data == "status":
+        await q.message.reply_text(status_text(c), parse_mode=ParseMode.HTML, reply_markup=status_kb(c),
+                                   disable_web_page_preview=True)
+    elif data == "status:r":
+        try:
+            await q.edit_message_text(status_text(c), parse_mode=ParseMode.HTML, reply_markup=status_kb(c),
+                                      disable_web_page_preview=True)
+        except TelegramError:
+            pass
+    elif data == "dash":
         try:
             await q.edit_message_text(await dash_text(c, True), parse_mode=ParseMode.HTML, reply_markup=main_kb(c),
                                       disable_web_page_preview=True)
@@ -439,7 +521,8 @@ async def set_menu(app: Application):
 async def post_init(app: Application):
     try:
         await app.bot.set_my_commands([BotCommand(c, d) for c, d in (
-            ("dash", "Dashboard"), ("add", "Add Instagram account"), ("accounts", "Accounts"),
+            ("status", "Worker status: awake, sleeping, paused"), ("dash", "Dashboard"),
+            ("add", "Add Instagram account"), ("accounts", "Accounts"),
             ("worker", "Start/stop: /worker on|off"), ("settings", "Pacing"), ("setkey", "Use another API key"),
             ("app", "Open the app"), ("help", "Help"), ("cancel", "Stop the current step"))])
         await app.bot.set_my_short_description("Private PR.SOCIAL earnings dashboard and worker.")
@@ -452,6 +535,7 @@ def register(app: Application):
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler(["dash", "dashboard"], dash))
     app.add_handler(CommandHandler("help", help_cmd))
+    app.add_handler(CommandHandler("status", status_cmd))
     app.add_handler(CommandHandler("app", app_cmd))
     app.add_handler(CommandHandler("worker", worker_cmd))
     app.add_handler(CommandHandler("accounts", accounts_cmd))
@@ -469,6 +553,7 @@ def make_notifier(app: Application, c: Core):
     async def notify(text: str, **kw):
         if not c.owner:
             return
+        log.info("NOTIFY owner: %s", text.splitlines()[0][:120])
         await app.bot.send_message(c.owner, text, disable_web_page_preview=True)
     return notify
 

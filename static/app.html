@@ -138,6 +138,30 @@ input{font:inherit;color:var(--text)}
 .stepper button{width:32px;height:32px;border-radius:10px;background:var(--card2);font-weight:700}
 .stepper span{min-width:46px;text-align:center;font-weight:700;font-family:"Plus Jakarta Sans"}
 .keybox{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-family:ui-monospace,Menlo,monospace;font-size:13.5px}
+.dot.pace{background:var(--warn);animation:pulseY 1.8s infinite}
+.dot.sleep{background:#818CF8}.dot.pause{background:var(--bad)}
+@keyframes pulseY{0%{box-shadow:0 0 0 0 rgba(251,191,36,.55)}70%{box-shadow:0 0 0 9px rgba(251,191,36,0)}100%{box-shadow:0 0 0 0 rgba(251,191,36,0)}}
+/* live status card */
+.st{position:relative;overflow:hidden;padding:16px 16px 14px;border-radius:var(--r);margin-bottom:12px;border:1px solid var(--line);background:var(--card);transition:background .5s var(--ease),border-color .5s}
+.st::before{content:"";position:absolute;inset:0;opacity:.9;pointer-events:none;transition:opacity .5s}
+.st.s-working::before,.st.s-waiting::before{background:radial-gradient(110% 130% at 0% 0%,rgba(52,211,153,.22),transparent 60%)}
+.st.s-pacing::before{background:radial-gradient(110% 130% at 0% 0%,rgba(251,191,36,.2),transparent 60%)}
+.st.s-sleeping::before{background:radial-gradient(110% 130% at 0% 0%,rgba(129,140,248,.25),transparent 60%)}
+.st.s-paused::before{background:radial-gradient(110% 130% at 0% 0%,rgba(248,113,113,.22),transparent 60%)}
+.st.s-off::before{background:none}
+.st>*{position:relative}
+.st .hd{display:flex;align-items:center;gap:12px}
+.st .orb{width:44px;height:44px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--bg2);border:1px solid var(--line);font-size:20px}
+.st .ttl{font-family:"Plus Jakarta Sans";font-weight:800;font-size:19px;letter-spacing:-.3px;line-height:1.2}
+.st .ttl .cd{font-variant-numeric:tabular-nums}
+.st .why{color:var(--muted);font-size:12.5px;margin-top:2px}
+.st .meta{display:flex;gap:8px;margin-top:12px}
+.st .meta>div{flex:1;background:rgba(10,14,25,.45);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}
+.st .meta b{display:block;font-family:"Plus Jakarta Sans";font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st .task{margin-top:10px;display:flex;gap:10px;align-items:center;font-size:13px;background:rgba(10,14,25,.45);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.st .live{position:absolute;top:14px;right:14px;font-size:10.5px;font-weight:700;letter-spacing:.6px;color:var(--dim);display:flex;align-items:center;gap:5px}
+.st .live i{width:6px;height:6px;border-radius:50%;background:var(--dim)}
+.st .live.on i{background:var(--ok)}
 .foot{color:var(--dim);font-size:11.5px;text-align:center;margin:18px 0 8px}
 </style>
 </head>
@@ -156,6 +180,7 @@ input{font:inherit;color:var(--text)}
 
   <!-- HOME -->
   <section class="view active" id="v-home">
+    <div id="status"><div class="st"><div class="hd"><div class="sk" style="width:44px;height:44px;border-radius:14px;flex:none"></div><div class="grow"><div class="sk" style="height:18px;width:60%"></div><div class="sk" style="height:11px;width:40%;margin-top:8px"></div></div></div><div class="row" style="margin-top:12px"><div class="sk" style="height:44px"></div><div class="sk" style="height:44px"></div></div></div></div>
     <div id="home"></div>
   </section>
   <!-- ACCOUNTS -->
@@ -268,7 +293,7 @@ function renderHome() {
     </div>
   </div>
   <div class="card wk">
-    <div class="t"><div style="font-weight:700;font-family:'Plus Jakarta Sans'">Worker</div><div class="muted small">${w.on ? 'Running' + (w.since ? ' since ' + ago(w.since) : '') + (w.in_hours ? '' : ' · resting (outside active hours)') : 'Stopped'}</div></div>
+    <div class="t"><div style="font-weight:700;font-family:'Plus Jakarta Sans'">Worker</div><div class="muted small">${w.on ? 'Switched on' + (w.since ? ' ' + ago(w.since) : '') + ' · active ' + esc((D.status||{}).active_hours || '') + ' WAT' : 'Switched off'}</div></div>
     <button class="switch ${w.on ? 'on' : ''}" id="wsw" onclick="toggleWorker()" aria-label="Worker"></button>
   </div>
   <div class="sec"><h3>Running now</h3></div><div class="card">${run}</div>
@@ -338,7 +363,7 @@ function renderSettings() {
 }
 function render() {
   if (!D) return;
-  const w = D.worker; $('#wdot').className = 'dot' + (w.on ? ' on' : ''); $('#wtxt').textContent = w.on ? 'Worker on' : 'Worker off';
+  S = D.status || S; SAt = Date.now(); renderStatus();
   $('#updated').textContent = 'Updated ' + new Date(D.now).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
   renderHome(); renderAccounts(); renderServices();
   if (!document.activeElement || !document.activeElement.closest || !document.activeElement.closest('#v-set')) renderSettings();
@@ -355,6 +380,40 @@ async function load(refresh) {
   } finally {
     if (firstLoad) { firstLoad = false; setTimeout(() => $('#splash').classList.add('hide'), 150); }
   }
+}
+/* ---------- live status ---------- */
+let S = null, SAt = 0, sFail = 0;
+const ST = {working:{i:'⚡',d:'on'}, waiting:{i:'☀️',d:'on'}, pacing:{i:'⏳',d:'pace'}, sleeping:{i:'🌙',d:'sleep'}, paused:{i:'⏸',d:'pause'}, off:{i:'⏻',d:''}};
+const hm = iso => iso ? new Date(iso).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}) : '–';
+function agoS(iso) { if (!iso) return 'never'; const s = Math.max(0, (Date.now() - new Date(iso)) / 1000); if (s < 60) return Math.floor(s) + 's ago'; if (s < 3600) return Math.floor(s/60) + 'm ' + Math.floor(s%60) + 's ago'; if (s < 86400) return Math.floor(s/3600) + 'h ' + Math.floor(s%3600/60) + 'm ago'; return Math.floor(s/86400) + 'd ago'; }
+function stTitle() {
+  if (!S) return '';
+  if (S.state === 'pacing' && S.next_action_at) { const s = Math.max(0, Math.ceil((new Date(S.next_action_at) - Date.now()) / 1000)); return s > 0 ? `Pacing · next action in <span class="cd">${s}s</span>` : 'Pacing · next action now'; }
+  return esc(S.label);
+}
+function renderStatus() {
+  if (!S) return;
+  const m = ST[S.state] || ST.off;
+  $('#wdot').className = 'dot ' + m.d; $('#wtxt').textContent = S.state === 'pacing' ? 'Pacing' : S.label.split(' · ')[0];
+  const why = S.state === 'paused' ? (S.reason || S.detail) + (S.paused_until ? ' · resumes ' + hm(S.paused_until) : '') : (S.detail || '');
+  const third = S.state === 'sleeping' ? ['Wakes at', hm(S.wakes_at)] : S.state === 'off' ? ['Active hours', S.active_hours] : ['Next check', hm(S.next_check_at)];
+  const task = S.state === 'working' && S.task ? `<div class="task"><span class="spin" style="width:14px;height:14px;border-top-color:#22D3EE;flex:none"></span><div class="grow trunc"><b>@${esc(S.task.account)}</b> · ${esc(S.task.action)} <span class="muted">${esc(S.task.url || '')}</span></div><b class="amt">${money(S.task.reward)}</b></div>` : '';
+  $('#status').innerHTML = `<div class="st s-${S.state}">
+    <div class="live ${sFail ? '' : 'on'}"><i></i>${sFail ? 'OFFLINE' : 'LIVE'}</div>
+    <div class="hd"><div class="orb">${m.i}</div><div class="grow" style="min-width:0;padding-right:46px"><div class="ttl" id="st-ttl">${stTitle()}</div><div class="why trunc">${esc(why)}</div></div></div>
+    ${task}
+    <div class="meta"><div><span class="label">Last activity</span><b id="st-ago">${agoS(S.last_activity_at)}</b></div><div><span class="label">${third[0]}</span><b>${esc(third[1])}</b></div></div>
+    ${S.last_activity ? `<div class="muted small trunc" style="margin-top:8px">${esc(S.last_activity)}</div>` : ''}
+  </div>`;
+}
+function tickStatus() {
+  if (!S) return; const t = $('#st-ttl'); if (t) t.innerHTML = stTitle(); const a = $('#st-ago'); if (a) a.textContent = agoS(S.last_activity_at);
+  if (S.state === 'pacing' && S.next_action_at && new Date(S.next_action_at) - Date.now() < -1500 && Date.now() - SAt > 2000) pollStatus();
+}
+async function pollStatus() {
+  if (document.hidden) return; SAt = Date.now();
+  try { const j = await api('status'); if (j.ok) { const prev = S && S.state; S = j.status; sFail = 0; renderStatus(); if (prev && prev !== S.state) { haptic(); if (D) load(); } } }
+  catch (e) { sFail++; renderStatus(); }
 }
 function go(v) { document.querySelector(`.tab[data-v="${v}"]`).click(); }
 
@@ -427,6 +486,9 @@ function renderAddProgress() {
 
 load();
 setInterval(() => { if (!document.hidden && !addFor) load(); }, 12000);
+setInterval(pollStatus, 4000);
+setInterval(tickStatus, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollStatus(); });
 </script>
 </body>
 </html>

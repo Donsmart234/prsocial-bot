@@ -44,6 +44,13 @@ def local_now() -> datetime:
     return datetime.now(TZ)
 
 
+def _parse_iso(ts):
+    try:
+        return datetime.fromisoformat(ts) if ts else None
+    except (TypeError, ValueError):
+        return None
+
+
 class Core:
     def __init__(self, store: Store):
         self.store = store
@@ -65,6 +72,10 @@ class Core:
         self._save_lock = asyncio.Lock()
         self.ledger_cache: list[dict] = []
         self.ledger_at = 0.0
+        self.worker_ref = None                       # Worker, set by Worker.__init__ (for its cooldowns)
+        self.next_check_at: str | None = None        # when the worker loop looks again (ISO, UTC)
+        self.waiting_orders = False                  # last look found no order to take
+        self.last_status_state: str | None = None
 
     # ---- persistence ---------------------------------------------------------------------------------
     async def load(self):
@@ -170,6 +181,11 @@ class Core:
         self.events.insert(0, {"ts": iso(), "text": text, "level": level, "account": account})
         del self.events[60:]
         log.info("event[%s] %s", level, text)
+
+    def activity(self, text: str):
+        """Something the worker actually did: kept as 'last activity' (persisted with state) and logged."""
+        self.state["last_activity"] = {"ts": iso(), "text": text}
+        log.info("ACTIVITY %s", text)
 
     async def notify(self, text: str, **kw):
         if self.notify_cb:
@@ -373,12 +389,19 @@ class Core:
         a = self.acc(username)
         acct = ig.Account(username, secure.dec(a.get("pw_enc")) or "", secure.dec_json(a.get("session_enc")),
                           self.proxy_for(a), self.code_cb_for(username))
+        log.info("STEP @%s: restoring Instagram session", username)
         try:
-            st = await asyncio.to_thread(acct.login)
+            st = await asyncio.wait_for(asyncio.to_thread(acct.login), timeout=720)
+        except asyncio.TimeoutError:
+            log.error("STEP @%s: Instagram session restore timed out", username)
+            await self.pause_account(username, 1800, "Instagram didn't answer the login in time. Retrying in 30 min.")
+            return False
         except ig.IGError as e:
+            log.warning("STEP @%s: session restore failed (%s: %s)", username, e.kind, str(e)[:150])
             await self.pause_account(username, 3600 * 6, f"Session restore failed ({e.kind}). Tap Re-login.",
                                      status="login_failed")
             return False
+        log.info("STEP @%s: Instagram session restored", username)
         a["session_enc"] = secure.enc(st)
         self.ig[username] = acct
         await self.save()
@@ -415,6 +438,11 @@ class Core:
         if "services" in r:
             self.services = r["services"]
             self.services_at = time.monotonic()
+            ig_open = {x.get("action"): int(x.get("available") or 0) for x in self.services
+                       if x.get("platform") == "instagram"}
+            log.info("ACTIVITY fetched services: %d open orders %s", sum(ig_open.values()), ig_open)
+        else:
+            log.warning("services refresh failed: %s", r.get("error"))
         return self.services
 
     async def refresh_accounts_meta(self, force=False):
@@ -438,6 +466,16 @@ class Core:
         for row in lim.get("accounts") or []:
             self.limits[(row.get("username") or "").lower()] = row
         conf = await self.api.accounts_confirm(names)
+        for u in names:
+            a = self.acc(u) or {}
+            l = self.limits.get(u) or {}
+            log.info("STEP meta @%s: PR check %s (%s), confirm %s, like wait %s, follow wait %s, rest_until %s, "
+                     "completed %s", u, (a.get("pr") or {}).get("check_status"),
+                     (a.get("pr") or {}).get("check_reason"),
+                     next((x.get("state") for x in (conf.get("accounts") or [])
+                           if (x.get("username") or "").lower() == u), conf.get("error") or "-"),
+                     (l.get("like") or {}).get("wait"), (l.get("follow") or {}).get("wait"), l.get("rest_until"),
+                     (a.get("pr") or {}).get("tasks_completed"))
         if conf.get("required") is False:
             for u in names:
                 self.confirm[u] = {"state": "confirmed", "required": False}
@@ -475,6 +513,13 @@ class Core:
         entry.setdefault("ts", iso())
         rid = await self.store.add_ledger(entry)
         if entry.get("status") in ("on_check", "paid"):
+            day = local_now().strftime("%Y-%m-%d")
+            if self.state.get("first_done_day") != day:
+                self.state["first_done_day"] = day
+                log.info("STATE first task of the day done (@%s %s)", entry.get("account"), entry.get("action"))
+                await self.notify(f"✅ First task done today: @{entry.get('account')} {entry.get('action')} "
+                                  f"(+${float(entry.get('reward') or 0):.5f}, "
+                                  f"{'awaiting check' if entry['status'] == 'on_check' else 'paid'}).")
             t = self.state["totals"]
             t["reported"] = round(t["reported"] + float(entry.get("reward") or 0), 6)
             t["count"] += 1
@@ -561,10 +606,107 @@ class Core:
             "accounts": accounts, "services": services,
             "recent": [r for r in sorted(rows, key=lambda r: r.get("ts", ""), reverse=True)[:25]],
             "events": self.events[:25], "settings": self.settings(), "api_key": self.api_key_info(),
-            "api_error": self.api.last_error,
+            "api_error": self.api.last_error, "status": self.worker_status(),
         }
 
     def in_active_hours(self) -> bool:
         s = self.state["settings"]
         h = local_now().hour
         return s["active_from"] <= h < s["active_to"]
+
+    def next_wake(self) -> datetime:
+        """Next local start of active hours (today if still ahead, else tomorrow), as aware local datetime."""
+        n = local_now()
+        w = n.replace(hour=self.state["settings"]["active_from"], minute=0, second=0, microsecond=0)
+        if w <= n:
+            w = (w + timedelta(days=1)).replace(hour=self.state["settings"]["active_from"])
+        return w
+
+    def next_sleep(self) -> datetime:
+        n = local_now()
+        to = self.state["settings"]["active_to"]
+        if to >= 24:
+            return (n + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        return n.replace(hour=to, minute=0, second=0, microsecond=0)
+
+    def worker_status(self) -> dict:
+        """One clear answer to 'is the worker awake?': off | sleeping | paused | working | pacing | waiting."""
+        s = self.state["settings"]
+        now = utcnow()
+        la = self.state.get("last_activity") or {}
+        out = {"state": "off", "label": "Off", "detail": "", "task": None, "since": self.state.get("worker_since"),
+               "last_activity_at": la.get("ts"), "last_activity": la.get("text", ""),
+               "next_check_at": None, "next_action_at": None, "wakes_at": None, "sleeps_at": None,
+               "paused_until": None, "reason": "",
+               "active_hours": f"{s['active_from']:02d}:00–{s['active_to'] % 24:02d}:00"}
+        if not self.state.get("worker_on"):
+            out["detail"] = self.state.get("worker_note") or "Worker is switched off"
+            return out
+        out["next_check_at"] = self.next_check_at
+        if not self.in_active_hours():
+            w = self.next_wake()
+            out.update(state="sleeping", label=f"Sleeping · wakes {w.strftime('%H:%M')}", wakes_at=iso(w),
+                       detail=f"Outside active hours ({out['active_hours']} WAT)", next_check_at=iso(w))
+            return out
+        out["sleeps_at"] = iso(self.next_sleep())
+        if self.running:
+            u, t = next(iter(self.running.items()))
+            out.update(state="working", label="Awake · working",
+                       task={"account": u, "action": t.get("action"), "url": t.get("url"),
+                             "reward": t.get("reward"), "since": t.get("since")},
+                       detail=f"@{u} · {t.get('action')}")
+            return out
+        wk = self.worker_ref
+        mono = time.monotonic()
+        cool = max(self.api.blocked_until, getattr(wk, "key_cool", 0.0)) - mono
+        if cool > 1:
+            until = now + timedelta(seconds=cool)
+            out.update(state="paused", label="Paused", paused_until=iso(until),
+                       reason="PR.SOCIAL asked to slow down / was unavailable", detail="Retrying automatically")
+            return out
+        workable, paused, ready = [], [], []
+        for u, a in self.state["accounts"].items():
+            if a.get("disabled") or a.get("status") not in ("active", "paused"):
+                continue
+            workable.append(u)
+            ends, why = [], []
+            pu = _parse_iso(a.get("paused_until"))
+            if pu and pu > now:
+                ends.append(pu)
+                why.append(a.get("last_error") or "Instagram warning")
+            ru = _parse_iso(a.get("pr_rest_until"))
+            if ru and ru > now:
+                ends.append(ru)
+                why.append("account_paused on PR.SOCIAL (resting)")
+            lr = _parse_iso((self.limits.get(u) or {}).get("rest_until"))
+            if lr and lr > now:
+                ends.append(lr)
+                why.append("PR.SOCIAL rest period")
+            if ends:
+                paused.append((max(ends), u, why[0]))
+                continue
+            if wk is not None:
+                ready.append((wk._ready_in(u, a), u))
+            else:
+                na = _parse_iso(a.get("next_at"))
+                ready.append((max(0.0, (na - now).total_seconds()) if na else 0.0, u))
+        if not workable:
+            out.update(state="paused", label="Paused", reason="No Instagram account is ready (add or re-login one)")
+            out["detail"] = out["reason"]
+            return out
+        if not ready:
+            end, u, why = min(paused)
+            out.update(state="paused", label="Paused", paused_until=iso(end), reason=f"@{u}: {why}",
+                       detail=f"Resumes {end.astimezone(TZ).strftime('%H:%M')} WAT")
+            return out
+        secs, u = min(ready)
+        if self.waiting_orders:
+            out.update(state="waiting", label="Awake · waiting for orders",
+                       detail="No open order right now; checking again soon")
+            return out
+        if secs > 1:
+            out.update(state="pacing", label=f"Pacing · next action in {int(secs)}s",
+                       next_action_at=iso(now + timedelta(seconds=secs)), detail=f"@{u} next")
+            return out
+        out.update(state="waiting", label="Awake · waiting for orders", detail="Looking for the next order")
+        return out
