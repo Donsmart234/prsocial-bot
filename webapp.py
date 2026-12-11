@@ -55,7 +55,7 @@ class MiniApp:
         app.router.add_get("/app/", self.page)
         app.router.add_get("/static/{name}", self.static)
         for name in ("dash", "status", "accounts/add", "accounts/code", "accounts/remove", "accounts/relogin",
-                     "accounts/link", "accounts/toggle", "worker", "settings", "apikey/save", "apikey/test",
+                     "accounts/link", "accounts/toggle", "accounts/pause", "accounts/resume", "worker", "settings", "apikey/save", "apikey/test",
                      "apikey/reset", "services"):
             app.router.add_post(f"/api/{name}", self.handler(name))
 

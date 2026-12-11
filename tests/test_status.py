@@ -199,6 +199,10 @@ def test_api_status_owner_only():
             assert "status" in j and "last_activity_at" in j["status"]
             html = await (await client.get("/app")).text()
             assert "pollStatus" in html and 'id="status"' in html
+            u = next(iter(c.state["accounts"]))
+            for act in ("pause", "resume"):
+                r = await client.post(f"/api/accounts/{act}", json={"initData": good, "username": u})
+                assert r.status == 200 and (await r.json())["ok"], act
             await client.close()
     asyncio.run(main())
 
